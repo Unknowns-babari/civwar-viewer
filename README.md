@@ -1,11 +1,10 @@
-# 문명전쟁모드 건축물 도감
+# 문명전쟁모드 건축물 도감과 백과사전
 
-마인크래프트 모드 **문명전쟁모드(civwar)** 의 건물을 웹에서 3D로 보는 사이트예요.
+마인크래프트 모드 **문명전쟁모드(civwar)** 의 건물을 3D로 보고, 아이템과 규칙을 찾아보는 사이트예요.
 
-https://unknowns-babari.github.io/civwar-viewer/
+- 건축물 3D: https://unknowns-babari.github.io/civwar-viewer/
+- 백과사전: https://unknowns-babari.github.io/civwar-viewer/wiki.html
 
-- 건물마다 문명과 시대를 바꿔 볼 수 있어요.
-- 층을 벗겨 내부를 보고, 쓰인 블록과 개수를 볼 수 있어요.
-- 마인크래프트 원본 그림은 이 저장소에 없어요. 사이트를 열 때 Mojang 서버에서 바로 받아 와요.
+마인크래프트 원본 그림은 이 저장소에 없어요. 사이트를 열 때 Mojang 서버에서 바로 받아 와요.
 
 Mojang이나 Microsoft가 만들거나 승인한 사이트가 아니에요.
