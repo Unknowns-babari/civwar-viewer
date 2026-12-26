@@ -254,16 +254,23 @@ function initGl() {
   gl.attachShader(prog, sh(gl.VERTEX_SHADER, `#version 300 es
 layout(location=0) in vec3 p;layout(location=1) in vec3 uv;layout(location=2) in vec4 c;uniform mat4 m;out vec2 vuv;flat out float vl;out vec4 vc;void main(){gl_Position=m*vec4(p,1.);vuv=uv.xy;vl=uv.z;vc=c;}`));
   gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `#version 300 es
-precision highp float;precision highp sampler2DArray;uniform sampler2DArray t;uniform int mode;in vec2 vuv;flat in float vl;in vec4 vc;out vec4 o;void main(){vec4 k=texture(t,vec3(vuv,vl));if(mode==0){if(k.a<.5)discard;o=vec4(k.rgb*vc.rgb,1.);}else{float a=k.a*vc.a;if(a<.01)discard;o=vec4(k.rgb*vc.rgb*a,a);}}`));
-  gl.linkProgram(prog); gl.useProgram(prog); U = { m: gl.getUniformLocation(prog, 'm'), mode: gl.getUniformLocation(prog, 'mode') };
+precision highp float;uniform sampler2D t;uniform float rows;uniform int mode;in vec2 vuv;flat in float vl;in vec4 vc;out vec4 o;void main(){float c=mod(vl,16.);vec4 k=texture(t,(vec2(c,floor(vl/16.+.01))+clamp(vuv,.004,.996))/vec2(16.,rows));if(mode==0){if(k.a<.5)discard;o=vec4(k.rgb*vc.rgb,1.);}else{float a=k.a*vc.a;if(a<.01)discard;o=vec4(k.rgb*vc.rgb*a,a);}}`));
+  gl.linkProgram(prog); gl.useProgram(prog); U = { m: gl.getUniformLocation(prog, 'm'), mode: gl.getUniformLocation(prog, 'mode'), rows: gl.getUniformLocation(prog, 'rows') };
   tex = gl.createTexture(); ib = gl.createBuffer();
   for (const k of ['ground', 'solid', 'soft']) { const a = gl.createVertexArray(), b = gl.createBuffer(); vb[k] = { a, b }; gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); [[0, 3, 0], [1, 3, 12], [2, 4, 24]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, FL * 4, o); }); count[k] = 0; }
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.CULL_FACE);
 }
+// 블록 그림을 한 장의 큰 그림에 바둑판으로 이어 붙인다 (한 줄에 16칸).
+// 여러 장을 겹치는 TEXTURE_2D_ARRAY는 쓰지 않는다: 네 장에 한 장만 올라가 블록이 투명해지는 브라우저가 있었다. 멀리서 볼 작은 그림도 직접 줄인다
 async function uploadTextures(keys) {
-  const ts = await Promise.all(keys.map(texture)), n = Math.max(...ts.map(t => t.n)), all = new Uint8Array(n * n * 4 * keys.length);
-  ts.forEach((t, i) => { const k = n / t.n, o = i * n * n * 4; if (k === 1) all.set(t.px, o); else for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const s = ((y / k | 0) * t.n + (x / k | 0)) * 4; all.set(t.px.subarray(s, s + 4), o + (y * n + x) * 4); } });
-  return () => { gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA, n, n, keys.length, 0, gl.RGBA, gl.UNSIGNED_BYTE, all); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); const P = (a, b) => gl.texParameteri(gl.TEXTURE_2D_ARRAY, a, b); P(gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR); P(gl.TEXTURE_MAG_FILTER, gl.NEAREST); P(gl.TEXTURE_MAX_LEVEL, 3); P(gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); P(gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); };
+  const ts = await Promise.all(keys.map(texture)), n = Math.max(...ts.map(t => t.n)), rows = Math.ceil(keys.length / 16), W = n * 16; let w = W, hh = n * rows, px = new Uint8Array(w * hh * 4); const levels = [];
+  ts.forEach((t, i) => { const k = n / t.n, X = i % 16 * n, Y = (i >> 4) * n; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const s = ((y / k | 0) * t.n + (x / k | 0)) * 4, o = ((Y + y) * W + X + x) * 4; px[o] = t.px[s]; px[o + 1] = t.px[s + 1]; px[o + 2] = t.px[s + 2]; px[o + 3] = t.px[s + 3]; } });
+  for (let l = 0; ; l++) {
+    levels.push([w, hh, px]); if (l === 3) break; const a = w >> 1, b = hh >> 1, out = new Uint8Array(a * b * 4); let o = 0;
+    for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) { const i = (y * w + x) * 8, k = i + w * 4; for (let c = 0; c < 4; c++) out[o++] = px[i + c] + px[i + 4 + c] + px[k + c] + px[k + 4 + c] + 2 >> 2; }
+    w = a; hh = b; px = out;
+  }
+  return () => { const T = gl.TEXTURE_2D, P = (a, b) => gl.texParameteri(T, a, b); gl.bindTexture(T, tex); levels.forEach(([a, b, d], l) => gl.texImage2D(T, l, gl.RGBA8, a, b, 0, gl.RGBA, gl.UNSIGNED_BYTE, d)); P(gl.TEXTURE_MAX_LEVEL, 3); P(gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR); P(gl.TEXTURE_MAG_FILTER, gl.NEAREST); P(gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); P(gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.uniform1f(U.rows, rows); };
 }
 function uploadMesh(m) {
   let most = 0; for (const k in m) { gl.bindVertexArray(vb[k].a); gl.bindBuffer(gl.ARRAY_BUFFER, vb[k].b); gl.bufferData(gl.ARRAY_BUFFER, m[k].a.subarray(0, m[k].n), gl.STATIC_DRAW); const q = m[k].n / FL / 4; count[k] = q * 6; most = Math.max(most, q); }
